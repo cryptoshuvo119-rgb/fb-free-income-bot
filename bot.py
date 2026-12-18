@@ -1,6 +1,7 @@
 # Task Income Bot - Boss er jonno
 # Chalate: pip install python-telegram-bot ; BOT_TOKEN=tomar_token python bot.py
-import os, sqlite3
+import os, sqlite3, threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, filters, ContextTypes
 
@@ -25,6 +26,9 @@ async def start(u: Update, c: ContextTypes.DEFAULT_TYPE):
           [InlineKeyboardButton("💰 Balance", callback_data="bal")],
           [InlineKeyboardButton("🏧 Withdraw", callback_data="wd")]]
     await u.message.reply_text("স্বাগতম Boss-এর Task Bot-এ! 🎉", reply_markup=InlineKeyboardMarkup(kb))
+
+async def myid(u: Update, c: ContextTypes.DEFAULT_TYPE):
+    await u.message.reply_text(f"তোমার Telegram ID: {u.effective_user.id}")
 
 async def buttons(u: Update, c: ContextTypes.DEFAULT_TYPE):
     q = u.callback_query; await q.answer(); uid = q.from_user.id
@@ -55,8 +59,13 @@ async def admin_btn(u: Update, c: ContextTypes.DEFAULT_TYPE):
     if q.from_user.id != ADMIN_ID: return
     await q.answer()
     act, sid, uid = q.data.split("_"); sid, uid = int(sid), int(uid)
+    row = db.execute("SELECT status FROM submissions WHERE id=?", (sid,)).fetchone()
+    if not row or row[0] != "pending":
+        await q.message.reply_text("এই submission আগেই দেখা হয়ে গেছে।")
+        return
     if act == "ok":
         db.execute("UPDATE submissions SET status='approved' WHERE id=?", (sid,))
+        db.execute("INSERT OR IGNORE INTO users(id) VALUES(?)", (uid,))
         db.execute("UPDATE users SET balance=balance+? WHERE id=?", (TASK_PRICE, uid)); db.commit()
         await q.message.reply_text(f"✅ Approved, {TASK_PRICE} টাকা যোগ হলো user {uid}-কে")
         await c.bot.send_message(uid, f"🎉 তোমার task approve হয়েছে! {TASK_PRICE} টাকা যোগ হলো।")
@@ -65,10 +74,29 @@ async def admin_btn(u: Update, c: ContextTypes.DEFAULT_TYPE):
         await q.message.reply_text("❌ Rejected")
         await c.bot.send_message(uid, "দুঃখিত, তোমার task reject হয়েছে।")
 
-app = Application.builder().token(TOKEN).build()
-app.add_handler(CommandHandler("start", start))
-app.add_handler(CallbackQueryHandler(admin_btn, pattern=r"^(ok|no)_"))
-app.add_handler(CallbackQueryHandler(buttons))
-app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, proof))
-print("Bot cholche...")
-app.run_polling()
+class Health(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"Bot cholche")
+    def log_message(self, *args):
+        pass
+
+def run_health_server():
+    # Render free Web Service needs an open $PORT, otherwise deploy fails.
+    port = int(os.environ.get("PORT", "10000"))
+    HTTPServer(("0.0.0.0", port), Health).serve_forever()
+
+def main():
+    threading.Thread(target=run_health_server, daemon=True).start()
+    app = Application.builder().token(TOKEN).build()
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("myid", myid))
+    app.add_handler(CallbackQueryHandler(admin_btn, pattern=r"^(ok|no)_"))
+    app.add_handler(CallbackQueryHandler(buttons))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, proof))
+    print("Bot cholche...")
+    app.run_polling()
+
+if __name__ == "__main__":
+    main()
