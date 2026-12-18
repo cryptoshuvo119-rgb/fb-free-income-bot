@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, filters, ContextTypes
 
-TOKEN = os.environ.get("BOT_TOKEN", "EKHANE_TOKEN_DAO")
+TOKEN = os.environ.get("BOT_TOKEN") or os.environ.get("TELEGRAM_BOT_TOKEN", "EKHANE_TOKEN_DAO")
 ADMIN_ID = int(os.environ.get("ADMIN_ID", "0"))  # tomar Telegram numeric ID
 TASK_PRICE = 5.0      # proti task e koto taka
 MIN_WITHDRAW = 50.0   # sorbonimno withdraw
